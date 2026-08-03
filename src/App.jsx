@@ -837,7 +837,7 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
 // --- Pages ---
 // --- Pages ---
 
-const WaitingScreen = ({ profile }) => {
+const WaitingScreen = ({ profile, batchNotStarted = false }) => {
   return (
     <div className="grid-bg" style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px', textAlign: 'center' }}>
       {/* Top Header Mockup */}
@@ -863,7 +863,7 @@ const WaitingScreen = ({ profile }) => {
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} style={{ maxWidth: '800px', width: '100%' }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'rgba(159, 64, 34, 0.05)', padding: '6px 16px', borderRadius: '30px', border: '1px solid rgba(159, 64, 34, 0.1)', marginBottom: '32px' }}>
           <div style={{ width: '4px', height: '4px', background: 'var(--accent)', borderRadius: '50%' }} />
-          <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--accent)' }}>Hold tight, {profile?.name?.split(' ')[0]} ΓÇó You're in the queue</span>
+          <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--accent)' }}>Hold tight, {profile?.name?.split(' ')[0]} ΓÇó {batchNotStarted ? "You're all set" : "You're in the queue"}</span>
         </div>
 
         <h1 style={{ fontSize: '72px', color: '#53372b', lineHeight: '1', marginBottom: '24px', maxWidth: '600px', margin: '0 auto 24px' }}>
@@ -871,7 +871,9 @@ const WaitingScreen = ({ profile }) => {
         </h1>
 
         <p style={{ fontSize: '18px', color: 'rgba(83, 55, 43, 0.6)', maxWidth: '580px', margin: '0 auto', lineHeight: '1.6', fontWeight: '500' }}>
-          Our team is assigning you to the perfect batch based on your goals, schedule, and training experience. This usually takes a few minutes ΓÇö make yourself comfortable.
+          {batchNotStarted
+            ? "You've joined your group! Your coach hasn't kicked off the 21-day challenge yet ΓÇö check back here once it begins."
+            : "Our team is assigning you to the perfect batch based on your goals, schedule, and training experience. This usually takes a few minutes ΓÇö make yourself comfortable."}
         </p>
 
         {/* Loading Indicator */}
@@ -4010,10 +4012,16 @@ export default function App() {
 
           if (sTaskId) {
             const t = allTasks.find(task => (task.rowKey || task.RowKey || task.id) === sTaskId);
-            calculatedPoints += Number(t?.points || t?.Points || 0);
+            // Only count tasks that belong to this user's CURRENT batch — a submission
+            // made while assigned to a different (or no) batch shouldn't inflate this total.
+            if (t && (t.batch_id || t.BatchId) === p.batch_id) {
+              calculatedPoints += Number(t?.points || t?.Points || 0);
+            }
           } else if (sFlashId) {
             const f = allFlashcards.find(card => (card.rowKey || card.RowKey || card.id) === sFlashId);
-            calculatedPoints += Number(f?.points || f?.Points || 0);
+            if (f && (f.batch_id || f.BatchId) === p.batch_id) {
+              calculatedPoints += Number(f?.points || f?.Points || 0);
+            }
           }
         });
         userAwards.forEach(a => {
@@ -4119,19 +4127,6 @@ export default function App() {
       else upsertData.task_id = task.id;
       
       await upsertEntity(TABLES.SUBMISSIONS, upsertData);
-
-      if (task.proof_mode === 'checkbox') {
-          // Points are calculated on the fly in fetchData, so we don't need to manually update Profiles here anymore
-          // But we still create the award for history
-          await upsertEntity(TABLES.MANUAL_AWARDS, {
-            partitionKey: "Award",
-            rowKey: Date.now().toString(),
-            user_id: session.user.id,
-            points: task.points || 0,
-            reason: `Self-declaration: ${task.title}`,
-            created_at: new Date().toISOString()
-          });
-      }
 
       setSuccessMessage('Proof submitted successfully!');
       fetchData();
@@ -4490,6 +4485,8 @@ export default function App() {
         <AnimatePresence mode="wait">
           {!profile?.batch_id ? (
             <WaitingScreen profile={profile} />
+          ) : page === 'home' && allBatches.find(b => b.rowKey === profile?.batch_id || b.RowKey === profile?.batch_id)?.is_started !== true ? (
+            <WaitingScreen profile={profile} batchNotStarted />
           ) : page === 'home' && (
             <HomePage
               tasks={tasks}
