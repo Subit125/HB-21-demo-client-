@@ -3871,11 +3871,11 @@ export default function App() {
       const myBatch = batches.find(b => (b.rowKey || b.RowKey) === profile.batch_id);
       const batchStart = myBatch?.start_date ? new Date(myBatch.start_date) : new Date(0);
 
-      const mySubs = allSubs.filter(s => {
-        const isMine = s.user_id === session.user.id;
-        const subDate = new Date(s.created_at || s.Timestamp);
-        return isMine && subDate >= batchStart;
-      });
+      // Not date-filtered: the batch_id match on each task already isolates a genuinely
+      // new cohort (a real reset deletes the old Task rows), and filtering by batchStart
+      // here wrongly hid real completions whenever a batch's start_date was reset after
+      // members had already completed tasks earlier that same day.
+      const mySubs = allSubs.filter(s => s.user_id === session.user.id);
       setUserSubmissions(mySubs);
 
       // FILTER BY BATCH (Include global tasks/flashcards with no batch_id)
