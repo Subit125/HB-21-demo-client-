@@ -3865,8 +3865,6 @@ export default function App() {
       // If we are still in the Waiting Queue (no batch_id), stop here
       if (!profile?.batch_id) return;
 
-      setFullTasks(allTasks); // Cache all for tracker
-      
       const batches = allFlashcards.filter(e => (e.partitionKey === "CONFIG_BATCH" || e.PartitionKey === "CONFIG_BATCH"));
       setAllBatches(batches);
 
@@ -3878,13 +3876,17 @@ export default function App() {
         const subDate = new Date(s.created_at || s.Timestamp);
         return isMine && subDate >= batchStart;
       });
-      setUserSubmissions(mySubs); 
+      setUserSubmissions(mySubs);
 
       // FILTER BY BATCH (Include global tasks/flashcards with no batch_id)
       const batchTasks = allTasks.filter(t => {
         const tBatchId = t.batch_id || t.BatchId;
         return tBatchId === profile.batch_id;
       });
+      // Habit Tracker must only ever see this member's own batch — otherwise same-titled
+      // tasks from other batches show up as phantom duplicate rows, and status lookups can
+      // resolve to the wrong batch's task (showing "pending" even when actually approved).
+      setFullTasks(batchTasks);
       const batchFlashcards = allFlashcards.filter(f => {
         const fBatchId = f.batch_id || f.BatchId;
         return fBatchId === profile.batch_id;
