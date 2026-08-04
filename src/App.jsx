@@ -601,20 +601,23 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
       case 'retry':
         return (
           <>
-            <input 
-              type="file" 
-              ref={fileInputRef} 
-              style={{ position: 'absolute', opacity: 0, width: 0, height: 0, pointerEvents: 'none' }} 
-              accept="image/*" 
-              onChange={handleFileChange} 
+            {/* Kept at real (if tiny, off-screen) dimensions rather than 0x0 — several
+                Android browsers silently ignore a programmatic .click() on a zero-sized
+                input, especially one with `capture`, instead of launching the camera. */}
+            <input
+              type="file"
+              ref={fileInputRef}
+              style={{ position: 'fixed', left: '-9999px', top: '-9999px', width: '1px', height: '1px', opacity: 0, pointerEvents: 'none' }}
+              accept="image/*"
+              onChange={handleFileChange}
             />
-            <input 
-              type="file" 
-              ref={nativeCameraRef} 
-              style={{ position: 'absolute', opacity: 0, width: 0, height: 0, pointerEvents: 'none' }} 
-              accept="image/*" 
-              capture="environment" 
-              onChange={handleFileChange} 
+            <input
+              type="file"
+              ref={nativeCameraRef}
+              style={{ position: 'fixed', left: '-9999px', top: '-9999px', width: '1px', height: '1px', opacity: 0, pointerEvents: 'none' }}
+              accept="image/*"
+              capture="environment"
+              onChange={handleFileChange}
             />
             {task.rejection_comment && (
               <p style={{ margin: '0 0 12px 0', padding: '10px 14px', background: 'rgba(210, 116, 64, 0.08)', color: '#d27440', borderRadius: '12px', fontSize: '11px', fontWeight: '600', borderLeft: '3px solid #d27440' }}>
@@ -691,8 +694,12 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
 
   return (
     <div className="card feed-card-depth" style={{ padding: '0', overflow: 'hidden', position: 'relative' }}>
-      {/* In-Browser Camera Modal - works on both mobile & desktop */}
-      {showCamera && (
+      {/* In-Browser Camera Modal - works on both mobile & desktop.
+          Rendered via a portal straight to document.body: `.card` has
+          will-change: transform, which makes it a containing block for any
+          position:fixed descendant — without the portal, this modal gets
+          trapped inside the card's box instead of covering the screen. */}
+      {showCamera && createPortal(
         <div style={{
           position: 'fixed',
           inset: 0,
@@ -736,7 +743,8 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
               <Camera size={20} /> Capture Photo
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       <AnimatePresence>
         {isUploading && (
