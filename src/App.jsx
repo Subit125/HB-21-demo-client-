@@ -3446,6 +3446,40 @@ export default function App() {
   const alertTimerRef = useRef(null);
   const uploadInProgressRef = useRef(false);
 
+  // Detect when a newer version has been deployed than the one this tab loaded,
+  // and reload to pick it up. Without this, a tab left open since before a fix
+  // shipped keeps silently running the old code indefinitely — which is exactly
+  // how stale-session bugs (e.g. duplicate self-declaration awards) kept
+  // recurring for users who never manually refreshed.
+  useEffect(() => {
+    if (typeof __APP_BUILD_VERSION__ === 'undefined') return; // dev server, no build stamp
+
+    const checkForUpdate = async () => {
+      if (uploadInProgressRef.current) return; // never interrupt an in-flight submission
+      try {
+        const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const { version } = await res.json();
+        if (version && version !== __APP_BUILD_VERSION__) {
+          window.location.reload();
+        }
+      } catch {
+        // Offline or blocked — just try again next cycle, nothing to act on now.
+      }
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') checkForUpdate();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    const interval = setInterval(checkForUpdate, 10 * 60 * 1000); // backup: every 10 min
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      clearInterval(interval);
+    };
+  }, []);
+
   // Capture Batch ID from URL (e.g. /TWATA)
   useEffect(() => {
     const path = window.location.pathname.split('/').filter(Boolean)[0];

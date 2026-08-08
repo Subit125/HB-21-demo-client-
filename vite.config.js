@@ -1,9 +1,32 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// Stamp each production build with a unique version, and publish it as its own
+// small, always-fresh file in the build output. The running app compares its
+// own baked-in version against this file periodically — if a tab has been open
+// since before a newer version was deployed, it detects the mismatch and
+// reloads itself instead of silently continuing to run stale, possibly buggy
+// code indefinitely (see App.jsx's update-check effect).
+const buildVersion = String(Date.now())
+function versionFilePlugin() {
+  return {
+    name: 'write-version-file',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ version: buildVersion })
+      })
+    }
+  }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), versionFilePlugin()],
+  define: {
+    __APP_BUILD_VERSION__: JSON.stringify(buildVersion)
+  },
   server: {
     proxy: {
       // Proxy Azure Table Storage requests → avoids CORS & HTTP/HTTPS mismatch
