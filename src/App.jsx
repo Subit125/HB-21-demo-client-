@@ -4050,6 +4050,17 @@ export default function App() {
         });
         
         let calculatedPoints = 0;
+        // Tracks when this person's *last* point-contributing submission/award landed —
+        // used only to break ties (see sort below). Whoever reached an equal point total
+        // earlier ranks above someone still catching up to match it.
+        let lastContributionAt = null;
+        const noteContribution = (dateStr) => {
+          const t = new Date(dateStr).getTime();
+          if (!Number.isNaN(t) && (lastContributionAt === null || t > lastContributionAt)) {
+            lastContributionAt = t;
+          }
+        };
+
         userSubs.forEach(s => {
           const sTaskId = s.task_id || s.Task_id || s.TaskId;
           const sFlashId = s.flashcard_id || s.Flashcard_id || s.FlashcardId;
@@ -4060,22 +4071,33 @@ export default function App() {
             // made while assigned to a different (or no) batch shouldn't inflate this total.
             if (t && (t.batch_id || t.BatchId) === p.batch_id) {
               calculatedPoints += Number(t?.points || t?.Points || 0);
+              noteContribution(s.created_at || s.Timestamp);
             }
           } else if (sFlashId) {
             const f = allFlashcards.find(card => (card.rowKey || card.RowKey || card.id) === sFlashId);
             if (f && (f.batch_id || f.BatchId) === p.batch_id) {
               calculatedPoints += Number(f?.points || f?.Points || 0);
+              noteContribution(s.created_at || s.Timestamp);
             }
           }
         });
         userAwards.forEach(a => {
           calculatedPoints += Number(a.points || a.Points || 0);
+          noteContribution(a.created_at || a.Timestamp);
         });
 
-        return { ...p, points: calculatedPoints, id: uid };
+        return { ...p, points: calculatedPoints, lastContributionAt, id: uid };
       });
 
-      const sortedLeaderboard = enrichedProfiles.sort((a, b) => b.points - a.points);
+      const sortedLeaderboard = enrichedProfiles.sort((a, b) => {
+        if (b.points !== a.points) return b.points - a.points;
+        // Tie: whoever reached this point total earlier ranks first. No submissions at
+        // all (both null) counts as a tie of ties — leave their relative order as-is.
+        if (a.lastContributionAt === null && b.lastContributionAt === null) return 0;
+        if (a.lastContributionAt === null) return 1;
+        if (b.lastContributionAt === null) return -1;
+        return a.lastContributionAt - b.lastContributionAt;
+      });
       setLeaderboard(sortedLeaderboard);
 
       const myEnrichedProfile = enrichedProfiles.find(u => u.id === session.user.id);
