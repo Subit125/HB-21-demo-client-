@@ -315,18 +315,6 @@ const RulesContent = () => (
       <h2 style={{ fontSize: '22px', fontFamily: 'var(--font-heading)', color: 'var(--accent)', margin: 0 }}>Bonus Point Opportunities</h2>
     </div>
 
-    {/* Social Media Bonus */}
-    <div style={{ padding: '20px', background: 'rgba(255, 215, 0, 0.05)', borderRadius: '20px', border: '1px solid rgba(255, 215, 0, 0.2)' }}>
-      <h3 style={{ fontSize: '15px', fontWeight: '900', color: '#B8860B', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <div style={{ width: '4px', height: '16px', background: '#B8860B', borderRadius: '2px' }} />
-        Social Media Bonus (+5 Points)
-      </h3>
-      <ul style={{ paddingLeft: '18px', margin: 0, fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        <li>Share your progress with others to earn extra points!</li>
-        <li>Upload a story while you are completing a task and tag <strong>@hopwith_hb</strong> to claim this bonus.</li>
-      </ul>
-    </div>
-
     {/* Health Assessment Bonus */}
     <div style={{ padding: '20px', background: 'linear-gradient(135deg, rgba(159, 64, 34, 0.05) 0%, rgba(159, 64, 34, 0.1) 100%)', borderRadius: '20px', border: '1px solid var(--accent)' }}>
       <h3 style={{ fontSize: '15px', fontWeight: '900', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -336,9 +324,9 @@ const RulesContent = () => (
       <ul style={{ paddingLeft: '18px', margin: 0, fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <li>This is the <strong>biggest bonus</strong> in the game!</li>
         <li>You earn 50 points for completing the Physical Assessment and 50 points for the Nutrition Assessment.</li>
-        <li><strong>Booking Window:</strong> You must book your slot between Day 5 (17th April, Friday) and Day 14 (26th April, Sunday).</li>
-        <li><strong>Completion Deadline:</strong> You must complete the assessment before Day 15 (last date to take the assessment is Day 14 - 26th April, Sunday).</li>
-        <li><strong style={{ color: '#c0392b' }}>Warning:</strong> If you miss Day 14, you forfeit the entire bonus, so do not sleep on this!</li>
+        <li><strong>Booking Window:</strong> You must book your slot between Day 4 and Day 13.</li>
+        <li><strong>Completion Deadline:</strong> You must complete the assessment before Day 14 (last date to take the assessment is Day 13).</li>
+        <li><strong style={{ color: '#c0392b' }}>Warning:</strong> If you miss Day 13, you forfeit the entire bonus, so do not sleep on this!</li>
       </ul>
     </div>
 
