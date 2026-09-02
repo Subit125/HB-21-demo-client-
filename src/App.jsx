@@ -266,6 +266,22 @@ const globalStyles = `
 `;
 
 
+// A manual award belongs to a batch when it carries that batch_id. Awards written
+// before batch_id was recorded have none, so for those fall back to "was it granted
+// on or after this batch started" — the only thing that separates cohorts in time.
+// Without this every award a member earned in a previous batch kept counting toward
+// their score in the new one.
+const awardBelongsToBatch = (award, batchId, batchStart) => {
+  const aBatch = award.batch_id || award.BatchId;
+  if (aBatch) return aBatch === batchId;
+  if (!batchStart) return true;
+  const start = new Date(batchStart);
+  if (isNaN(start.getTime())) return true;
+  const startOfDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const created = new Date(award.created_at || award.Timestamp || 0);
+  return !isNaN(created.getTime()) && created.getTime() >= startOfDay.getTime();
+};
+
 const RulesContent = () => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
     {/* Submission Deadlines */}
@@ -1494,20 +1510,21 @@ const BoardPage = ({ leaderboard = [], profile, currentDay }) => {
           const fid = s.flashcard_id || s.FlashcardId || s.Flashcard_id;
 
           if (tid) {
-            // Fuzzy match: check if the task rowKey contains our tid or vice-versa
-            const task = allTasks.find(t => {
-              const rk = (t.rowKey || t.RowKey || t.id || '').toString();
-              const target = tid.toString();
-              return rk === target || rk.includes(target) || target.includes(rk);
-            });
-            if (task) {
+            // Exact id match only. The previous substring match ("rowKey contains tid
+            // or vice-versa") could resolve a submission to an unrelated task in another
+            // batch and award its points.
+            const task = allTasks.find(t => (t.rowKey || t.RowKey || t.id) === tid);
+            // Only tasks belonging to THIS batch score. A member carried over from an
+            // earlier cohort still has their old approved submissions in the table;
+            // without this check those kept inflating the new batch's leaderboard.
+            if (task && (task.batch_id || task.BatchId) === profile.batch_id) {
               p = Number(task.points || task.Points) || 0;
               tDay = Number(task.day || task.Day);
               tWk = Number(task.week || task.Week) || Math.ceil(tDay / 7);
             }
           } else if (fid) {
             const fc = allFlashcards.find(f => (f.rowKey || f.RowKey) === fid);
-            if (fc) {
+            if (fc && (fc.batch_id || fc.BatchId) === profile.batch_id) {
               p = Number(fc.points || fc.Points) || 0;
               const subDate = new Date(s.created_at || s.Timestamp);
               const diffTime = subDate.getTime() - batchStart.getTime();
@@ -1524,7 +1541,10 @@ const BoardPage = ({ leaderboard = [], profile, currentDay }) => {
         });
 
         // 2. Process Manual Awards
-        allAwards.filter(a => batchUserIds.includes(a.user_id || a.User_id)).forEach(a => {
+        allAwards.filter(a =>
+          batchUserIds.includes(a.user_id || a.User_id) &&
+          awardBelongsToBatch(a, profile.batch_id, batchStart)
+        ).forEach(a => {
           const uid = a.user_id || a.User_id;
           const awardDate = new Date(a.created_at || a.Timestamp);
           const diffTime = awardDate.getTime() - batchStart.getTime();
@@ -4034,7 +4054,7 @@ export default function App() {
 
         const userAwards = allAwards.filter(a => {
           const isMine = (a.user_id === uid) || (a.User_id === uid);
-          return isMine;
+          return isMine && awardBelongsToBatch(a, p.batch_id, batchStart);
         });
         
         let calculatedPoints = 0;
