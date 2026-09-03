@@ -591,8 +591,14 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
 
     if (isLocked) return <div style={{ color: 'rgba(0,0,0,0.2)', fontSize: '11px', fontWeight: 'bold', textAlign: 'center', width: '100%' }}>Locked · Available Day {task.day}</div>;
 
-    // Lock historical tasks — clients cannot upload for past days
-    if (isHistory && (task.status === 'pending' || task.status === 'retry' || !task.status)) {
+    // Lock historical tasks — clients cannot upload for past days.
+    //
+    // 'retry' is deliberately NOT in this list. A submission the admin sent back has to
+    // stay re-uploadable even once its own day has passed: a retry issued late in the
+    // evening would otherwise turn into "Protocol Expired" at midnight, leaving the member
+    // unable to act on it and the admin unable to see it (the Approvals queue only lists
+    // 'under-review'). That is the state a retried task used to get stuck in.
+    if (isHistory && (task.status === 'pending' || !task.status)) {
       return (
         <div style={{ ...statusBadgeStyle, backgroundColor: 'rgba(210, 116, 64, 0.05)', color: '#d27440', border: '1px solid rgba(210, 116, 64, 0.2)' }}>
           <Clock size={16} style={{ marginRight: '8px' }} /> Protocol Expired
@@ -623,10 +629,17 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
               capture="environment"
               onChange={handleFileChange}
             />
-            {task.rejection_comment && (
-              <p style={{ margin: '0 0 12px 0', padding: '10px 14px', background: 'rgba(210, 116, 64, 0.08)', color: '#d27440', borderRadius: '12px', fontSize: '11px', fontWeight: '600', borderLeft: '3px solid #d27440' }}>
-                INSTRUCTION: {task.rejection_comment}
-              </p>
+            {task.status === 'retry' && (
+              <div style={{ margin: '0 0 12px 0', padding: '12px 14px', background: 'rgba(210, 116, 64, 0.08)', borderRadius: '12px', borderLeft: '3px solid #d27440' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#d27440', fontSize: '13px', fontWeight: '800' }}>
+                  <RotateCw size={15} /> Resubmission Required
+                </div>
+                <p style={{ margin: '6px 0 0 0', color: '#d27440', fontSize: '11px', fontWeight: '600', lineHeight: '1.5' }}>
+                  {task.rejection_comment
+                    ? `REVIEWER NOTE: ${task.rejection_comment}`
+                    : 'Your proof was not accepted. Please upload it again.'}
+                </p>
+              </div>
             )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%' }}>
               {task.proof_mode === 'checkbox' ? (
