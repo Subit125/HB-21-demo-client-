@@ -3736,7 +3736,8 @@ export default function App() {
       const resolvedProfile = { ...profileData, email: user.email, avatar_url: profileData.avatar_url || user.picture || null };
       setProfile(resolvedProfile);
 
-      const newSession = { user: { id: user.id, email: user.email, picture: user.picture || null }, profile: resolvedProfile };
+      // `issued_at` is what a remote sign-out is measured against (see fetchData 1.1b).
+      const newSession = { user: { id: user.id, email: user.email, picture: user.picture || null }, profile: resolvedProfile, issued_at: new Date().toISOString() };
       setSession(newSession);
       localStorage.setItem('hb_session', JSON.stringify(newSession));
 
@@ -3808,7 +3809,7 @@ export default function App() {
       await upsertEntity(TABLES.PROFILES, newProfile);
       setProfile(newProfile);
 
-      const newSession = { user: { id: user.id, email: user.email, picture: user.picture || null }, profile: newProfile };
+      const newSession = { user: { id: user.id, email: user.email, picture: user.picture || null }, profile: newProfile, issued_at: new Date().toISOString() };
       setSession(newSession);
       localStorage.setItem('hb_session', JSON.stringify(newSession));
 
@@ -3896,6 +3897,19 @@ export default function App() {
       if (!currentProfile && session?.user) {
           console.log("Account Deactivated or Deleted! Force logging out...");
           handleLogout();
+          return;
+      }
+
+      // 1.1b Remote sign-out. An admin stamps `force_logout_at` on the profile; every
+      // session issued before that stamp ends here. Signing back in works at once,
+      // because the new session carries a later `issued_at`. Nothing is deleted.
+      // Sessions from before this feature have no `issued_at`, so they end once.
+      const forcedAt = currentProfile?.force_logout_at ? new Date(currentProfile.force_logout_at).getTime() : 0;
+      const issuedAt = session?.issued_at ? new Date(session.issued_at).getTime() : 0;
+
+      if (forcedAt && forcedAt > issuedAt) {
+          console.log("Remote sign-out requested by admin. Logging out...");
+          handleLogout('You were signed out by an admin. Please sign in again.');
           return;
       }
 
@@ -4158,11 +4172,16 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
+  // `reason` is shown on the login screen: a remote sign-out has to say why the
+  // session ended, or it reads as the app dropping them for no reason.
+  const handleLogout = (reason = null) => {
+    // The Logout button passes its click event here, so only a real string counts.
+    const message = typeof reason === 'string' ? reason : null;
     const email = session?.user?.email;
     localStorage.removeItem('hb_session');
     setSession(null);
     setProfile(null);
+    setAuthError(message);
     if (email) signOutGoogle(email);
   };
 
