@@ -4199,12 +4199,44 @@ export default function App() {
         }
       }
 
+      // A submission is one row per member per task, overwritten in place on every
+      // resubmission — so without this the proof being replaced was lost to the admin
+      // the instant a new one arrived. The blob itself survives in storage, but nothing
+      // pointed at it any more: reviewers could no longer see what a member had sent
+      // before being asked to try again. Carry the replaced attempt forward instead.
+      const prevSub = (userSubmissions || []).find(s =>
+        task.flashcard_id ? s.flashcard_id === task.flashcard_id : s.task_id === task.id
+      );
+
+      let attemptHistory = [];
+      try {
+        const raw = prevSub?.attempt_history;
+        if (typeof raw === 'string' && raw.trim()) attemptHistory = JSON.parse(raw);
+        else if (Array.isArray(raw)) attemptHistory = raw;
+      } catch (e) {
+        console.warn('Could not read attempt history; starting a fresh one.', e);
+        attemptHistory = [];
+      }
+
+      if (prevSub?.file_url) {
+        attemptHistory.push({
+          file_url: prevSub.file_url,
+          submitted_at: prevSub.created_at || prevSub.updated_at || null,
+          status: prevSub.status || null,
+          note: prevSub.rejection_comment || null
+        });
+      }
+      // Table Storage caps a string property at 64KB; each entry is a URL plus its SAS
+      // token, so keep the ten most recent rather than letting the row grow unbounded.
+      if (attemptHistory.length > 10) attemptHistory = attemptHistory.slice(-10);
+
       const upsertData = {
         partitionKey: "Submission",
         rowKey: task.flashcard_id ? `${session.user.id}_${task.flashcard_id}` : `${session.user.id}_${task.id}`,
         user_id: session.user.id,
         status: task.proof_mode === 'checkbox' ? 'approved' : 'under-review',
         file_url: fUrl,
+        attempt_history: JSON.stringify(attemptHistory),
         consent_to_feed: consentToFeed,
         updated_at: new Date().toISOString(),
         created_at: new Date().toISOString()
