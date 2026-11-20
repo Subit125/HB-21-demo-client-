@@ -125,8 +125,17 @@ const TiltCard = ({ children, style, className, maxTilt = 10, ...rest }) => {
   );
 };
 
+// Challenge length per batch, set by the admin on Batch Operations and stored on the
+// CONFIG_BATCH row as `total_days`. Batches without it are the original 21-day challenge.
+// Mirrors admin dashboard/src/lib/batchDays.ts.
+const DEFAULT_TOTAL_DAYS = 21;
+const getBatchTotalDays = (batch) => {
+  const n = Number(batch?.total_days ?? batch?.TotalDays);
+  return Number.isFinite(n) && n >= 1 ? Math.min(Math.floor(n), 60) : DEFAULT_TOTAL_DAYS;
+};
+
 // ── UPGRADE 4: 3D SVG Progress Ring ──────────────────────────────────────────
-const ProgressRing = ({ current, total = 21, size = 160, strokeWidth = 12 }) => {
+const ProgressRing = ({ current, total = DEFAULT_TOTAL_DAYS, size = 160, strokeWidth = 12 }) => {
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const progress = Math.min(current / total, 1);
@@ -352,7 +361,7 @@ const RulesContent = () => (
   </div>
 );
 
-const RulesGatekeeper = ({ onAccept }) => {
+const RulesGatekeeper = ({ onAccept, totalDays = DEFAULT_TOTAL_DAYS }) => {
   const [agreed, setAgreed] = useState(false);
 
   return (
@@ -383,7 +392,7 @@ const RulesGatekeeper = ({ onAccept }) => {
               style={{ width: '24px', height: '24px', accentColor: 'var(--accent)', cursor: 'pointer' }}
             />
             <span style={{ fontSize: '14px', fontWeight: '800', color: 'var(--text-primary)', lineHeight: '1.4' }}>
-              I strictly agree to follow all Rules & Guidelines for the HB+ 21-Day Challenge.
+              I strictly agree to follow all Rules & Guidelines for the HB+ {totalDays}-Day Challenge.
             </span>
           </label>
           <button
@@ -862,14 +871,14 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
 // --- Pages ---
 // --- Pages ---
 
-const WaitingScreen = ({ profile, batchNotStarted = false }) => {
+const WaitingScreen = ({ profile, batchNotStarted = false, totalDays = DEFAULT_TOTAL_DAYS }) => {
   return (
     <div className="grid-bg" style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px', textAlign: 'center' }}>
       {/* Top Header Mockup */}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: '20px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ width: '32px', height: '32px', background: '#333', borderRadius: '8px', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '900', fontSize: '14px' }}>21</div>
-          <span style={{ fontWeight: '800', color: '#53372b', fontSize: '18px' }}>21 Days</span>
+          <div style={{ width: '32px', height: '32px', background: '#333', borderRadius: '8px', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '900', fontSize: '14px' }}>{totalDays}</div>
+          <span style={{ fontWeight: '800', color: '#53372b', fontSize: '18px' }}>{totalDays} Days</span>
           <div style={{ background: 'white', padding: '4px 12px', borderRadius: '20px', border: '1px solid rgba(0,0,0,0.05)', fontSize: '10px', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <div style={{ width: '6px', height: '6px', background: '#6f8e7c', borderRadius: '50%' }} /> System online
           </div>
@@ -892,12 +901,12 @@ const WaitingScreen = ({ profile, batchNotStarted = false }) => {
         </div>
 
         <h1 style={{ fontSize: '72px', color: '#53372b', lineHeight: '1', marginBottom: '24px', maxWidth: '600px', margin: '0 auto 24px' }}>
-          Welcome to your <span style={{ color: 'var(--accent)' }}>21 Days</span> <span style={{ fontStyle: 'italic', opacity: 0.8 }}>Transformation</span> <span style={{ fontWeight: '400' }}>Journey</span>
+          Welcome to your <span style={{ color: 'var(--accent)' }}>{totalDays} Days</span> <span style={{ fontStyle: 'italic', opacity: 0.8 }}>Transformation</span> <span style={{ fontWeight: '400' }}>Journey</span>
         </h1>
 
         <p style={{ fontSize: '18px', color: 'rgba(83, 55, 43, 0.6)', maxWidth: '580px', margin: '0 auto', lineHeight: '1.6', fontWeight: '500' }}>
           {batchNotStarted
-            ? "You've joined your group! Your coach hasn't kicked off the 21-day challenge yet ΓÇö check back here once it begins."
+            ? `You've joined your group! Your coach hasn't kicked off the ${totalDays}-day challenge yet ΓÇö check back here once it begins.`
             : "Our team is assigning you to the perfect batch based on your goals, schedule, and training experience. This usually takes a few minutes ΓÇö make yourself comfortable."}
         </p>
 
@@ -1031,6 +1040,7 @@ const WildcardCard = ({ card, onAction }) => {
 };
 
 const HomePage = ({ tasks = [], flashCards = [], currentDay, selectedDay, onSelectDay, onUpload, onFlashcardAction, profile, batch, feedPosts = [] }) => {
+  const totalDays = getBatchTotalDays(batch);
   const isIndependent = !profile?.batch_id;
   const weekNum = Math.ceil(selectedDay / 7);
   const weekTitles = ["Foundation", "Commitment", "Ascension", "Mastery"];
@@ -1331,7 +1341,7 @@ const HomePage = ({ tasks = [], flashCards = [], currentDay, selectedDay, onSele
       <div style={{ textAlign: 'center', marginBottom: '40px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
         <h2 style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '2px', color: 'var(--accent)', fontWeight: '800', marginBottom: '0' }}>Week {weekNum} — {weekTitles[weekNum - 1]}</h2>
         {/* UPGRADE 4: 3D Progress Ring replaces flat "Day X of 21" */}
-        <ProgressRing current={selectedDay} total={21} size={160} strokeWidth={13} />
+        <ProgressRing current={selectedDay} total={totalDays} size={160} strokeWidth={13} />
         <p style={{ fontSize: '12px', color: 'var(--accent)', marginTop: '0', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
           {(() => {
             const now = new Date();
@@ -1343,9 +1353,9 @@ const HomePage = ({ tasks = [], flashCards = [], currentDay, selectedDay, onSele
 
       {/* Progress Grid */}
       <div style={{ marginBottom: '40px' }}>
-        <h1 className="section-title">21-Day Progress</h1>
+        <h1 className="section-title">{totalDays}-Day Progress</h1>
         <div className="day-grid">
-          {Array.from({ length: 21 }, (_, i) => i + 1).map(d => (
+          {Array.from({ length: totalDays }, (_, i) => i + 1).map(d => (
             <div key={d} onClick={() => onSelectDay(d)} style={{ cursor: 'pointer' }}>
               <div className={`day-card ${d === selectedDay ? 'active' : ''} ${d < currentDay ? 'completed' : ''} ${d > currentDay ? 'locked' : ''}`}>
                 <span style={{ fontSize: '10px', opacity: 0.5, marginBottom: '2px' }}>DAY</span>
@@ -1444,7 +1454,8 @@ const HomePage = ({ tasks = [], flashCards = [], currentDay, selectedDay, onSele
   );
 };
 
-const BoardPage = ({ leaderboard = [], profile, currentDay }) => {
+const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_TOTAL_DAYS }) => {
+  const totalWeeks = Math.ceil(totalDays / 7);
   const [category, setCategory] = useState('Individual');
   const [timeframe, setTimeframe] = useState('Overall');
   const [lbDay, setLbDay] = useState(currentDay || 1);
@@ -1703,7 +1714,7 @@ const BoardPage = ({ leaderboard = [], profile, currentDay }) => {
             exit={{ opacity: 0, height: 0 }}
             style={{ display: 'flex', gap: '8px', marginBottom: '32px', overflowX: 'auto', paddingBottom: '12px', justifyContent: 'flex-start' }}
           >
-            {Array.from({ length: 21 }, (_, i) => i + 1).map(d => (
+            {Array.from({ length: totalDays }, (_, i) => i + 1).map(d => (
               <button 
                 key={d} 
                 onClick={() => setLbDay(d)} 
@@ -1734,7 +1745,7 @@ const BoardPage = ({ leaderboard = [], profile, currentDay }) => {
             exit={{ opacity: 0, height: 0 }}
             style={{ display: 'flex', gap: '12px', marginBottom: '32px', justifyContent: 'center' }}
           >
-            {[1, 2, 3].map(w => (
+            {Array.from({ length: totalWeeks }, (_, i) => i + 1).map(w => (
               <button 
                 key={w} 
                 onClick={() => setLbWeek(w)} 
@@ -2947,11 +2958,13 @@ const PointsLogPage = ({ profile }) => {
 // --- Habit Tracker Page ---
 // --- Habit Tracker Page ---
 const HabitTrackerPage = ({ profile, currentDay, onUpload, batch, allTasks = [], allSubmissions = [] }) => {
+  const totalDays = getBatchTotalDays(batch);
+  const totalWeeks = Math.ceil(totalDays / 7);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedProtocol, setSelectedProtocol] = useState(null);
 
   // Navigation State
-  const initialWeek = Math.min(3, Math.ceil(currentDay / 7) || 1);
+  const initialWeek = Math.min(totalWeeks, Math.ceil(currentDay / 7) || 1);
   const [selectedWeek, setSelectedWeek] = useState(initialWeek);
   const [viewDay, setViewDay] = useState(currentDay);
 
@@ -2995,7 +3008,7 @@ const HabitTrackerPage = ({ profile, currentDay, onUpload, batch, allTasks = [],
   );
 
   const weekStart = (selectedWeek - 1) * 7 + 1;
-  const weekDays = Array.from({ length: 7 }, (_, i) => weekStart + i);
+  const weekDays = Array.from({ length: Math.max(0, Math.min(7, totalDays - weekStart + 1)) }, (_, i) => weekStart + i);
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="page-container" style={{ paddingBottom: '120px' }}>
@@ -3079,7 +3092,7 @@ const HabitTrackerPage = ({ profile, currentDay, onUpload, batch, allTasks = [],
             <p style={{ color: '#53372b', opacity: 0.6, fontSize: '18px', fontWeight: '500', maxWidth: '600px', margin: '0 auto' }}>Track your evolution through focused daily protocols.</p>
 
             <div className="premium-tab-container" style={{ marginTop: '40px' }}>
-              {[1, 2, 3].map(w => {
+              {Array.from({ length: totalWeeks }, (_, i) => i + 1).map(w => {
                 const isLockedWeek = currentDay < (w - 1) * 7 + 1;
                 return (
                   <button
@@ -3464,6 +3477,7 @@ export default function App() {
   const [allBatches, setAllBatches] = useState([]);
   const [pendingUser, setPendingUser] = useState(null); // For registration
   const [urlBatchId, setUrlBatchId] = useState(null); // Batch ID from URL
+  const totalDays = getBatchTotalDays(allBatches.find(b => (b.rowKey || b.RowKey) === profile?.batch_id));
   const alertTimerRef = useRef(null);
   const uploadInProgressRef = useRef(false);
 
@@ -3687,7 +3701,8 @@ export default function App() {
       const nowDateOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
       const diffTime = nowDateOnly.getTime() - startDateOnly.getTime();
-      const day = Math.max(1, Math.min(28, Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1));
+      // Clamp to the batch length plus a one-week grace period (21-day batches: 28, as before).
+      const day = Math.max(1, Math.min(getBatchTotalDays(myBatch) + 7, Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1));
 
       console.log(`[BatchSync] Day Calculation: Start=${startDateOnly.toDateString()}, Now=${nowDateOnly.toDateString()}, Day=${day}`);
 
@@ -4400,7 +4415,7 @@ export default function App() {
       
       <AnimatePresence>
         {showRulesGatekeeper && (
-          <RulesGatekeeper onAccept={() => {
+          <RulesGatekeeper totalDays={totalDays} onAccept={() => {
             if (session?.user?.id) {
               localStorage.setItem(`rules_accepted_${session.user.id}`, 'true');
             }
@@ -4624,7 +4639,7 @@ export default function App() {
           {!profile?.batch_id ? (
             <WaitingScreen profile={profile} />
           ) : page === 'home' && allBatches.find(b => b.rowKey === profile?.batch_id || b.RowKey === profile?.batch_id)?.is_started !== true ? (
-            <WaitingScreen profile={profile} batchNotStarted />
+            <WaitingScreen profile={profile} batchNotStarted totalDays={totalDays} />
           ) : page === 'home' && (
             <HomePage
               tasks={tasks}
@@ -4639,7 +4654,7 @@ export default function App() {
               feedPosts={feedPosts}
             />
           )}
-          {profile?.batch_id && page === 'board' && <BoardPage key="board" leaderboard={leaderboard} profile={profile} currentDay={currentDay} />}
+          {profile?.batch_id && page === 'board' && <BoardPage key="board" leaderboard={leaderboard} profile={profile} currentDay={currentDay} totalDays={totalDays} />}
           {profile?.batch_id && page === 'log' && <PointsLogPage key="log" profile={profile} />}
           {profile?.batch_id && page === 'habit-tracker' && (
             <HabitTrackerPage 
