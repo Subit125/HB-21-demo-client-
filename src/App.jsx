@@ -355,7 +355,6 @@ const RulesContent = () => (
       </h3>
       <ul style={{ paddingLeft: '18px', margin: 0, fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <li>This is the <strong>biggest bonus</strong> in the game!</li>
-        <li>You earn 50 points for completing the Physical Assessment and 50 points for the Nutrition Assessment.</li>
         <li><strong>Booking Window:</strong> You must book your slot between Day 4 and Day 13.</li>
         <li><strong>Completion Deadline:</strong> You must complete the assessment before Day 14 (last date to take the assessment is Day 13).</li>
         <li><strong style={{ color: '#c0392b' }}>Warning:</strong> If you miss Day 13, you forfeit the entire bonus, so do not sleep on this!</li>
