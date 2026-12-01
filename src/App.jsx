@@ -342,25 +342,6 @@ const RulesContent = () => (
       </ul>
     </div>
 
-    {/* Bonus Section Header */}
-    <div style={{ margin: '8px 0', textAlign: 'center' }}>
-      <h2 style={{ fontSize: '22px', fontFamily: 'var(--font-heading)', color: 'var(--accent)', margin: 0 }}>Bonus Point Opportunities</h2>
-    </div>
-
-    {/* Health Assessment Bonus */}
-    <div style={{ padding: '20px', background: 'linear-gradient(135deg, rgba(159, 64, 34, 0.05) 0%, rgba(159, 64, 34, 0.1) 100%)', borderRadius: '20px', border: '1px solid var(--accent)' }}>
-      <h3 style={{ fontSize: '15px', fontWeight: '900', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <div style={{ width: '4px', height: '16px', background: 'var(--accent)', borderRadius: '2px' }} />
-        The HB+ Health Assessment Bonus (+100 Points)
-      </h3>
-      <ul style={{ paddingLeft: '18px', margin: 0, fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        <li>This is the <strong>biggest bonus</strong> in the game!</li>
-        <li><strong>Booking Window:</strong> You must book your slot between Day 4 and Day 13.</li>
-        <li><strong>Completion Deadline:</strong> You must complete the assessment before Day 14 (last date to take the assessment is Day 13).</li>
-        <li><strong style={{ color: '#c0392b' }}>Warning:</strong> If you miss Day 13, you forfeit the entire bonus, so do not sleep on this!</li>
-      </ul>
-    </div>
-
     <p style={{ fontSize: '11px', fontStyle: 'italic', color: 'var(--text-tertiary)', textAlign: 'center', margin: '0' }}>
       Note: Refer to the shared Playbook for Detailed breakdown and explanation.
     </p>
