@@ -129,6 +129,13 @@ const TiltCard = ({ children, style, className, maxTilt = 10, ...rest }) => {
 // CONFIG_BATCH row as `total_days`. Batches without it are the original 21-day challenge.
 // Mirrors admin dashboard/src/lib/batchDays.ts.
 const DEFAULT_TOTAL_DAYS = 21;
+// The length the admin actually set, or null when there is no batch / no length yet.
+// Used where the days must not be mentioned until they are known (waiting screen, rules).
+const getAssignedDays = (batch) => {
+  const n = Number(batch?.total_days ?? batch?.TotalDays);
+  return Number.isFinite(n) && n >= 1 ? getBatchTotalDays(batch) : null;
+};
+
 const getBatchTotalDays = (batch) => {
   const n = Number(batch?.total_days ?? batch?.TotalDays);
   return Number.isFinite(n) && n >= 1 ? Math.min(Math.floor(n), 60) : DEFAULT_TOTAL_DAYS;
@@ -361,7 +368,7 @@ const RulesContent = () => (
   </div>
 );
 
-const RulesGatekeeper = ({ onAccept, totalDays = DEFAULT_TOTAL_DAYS }) => {
+const RulesGatekeeper = ({ onAccept, totalDays = null }) => {
   const [agreed, setAgreed] = useState(false);
 
   return (
@@ -392,7 +399,7 @@ const RulesGatekeeper = ({ onAccept, totalDays = DEFAULT_TOTAL_DAYS }) => {
               style={{ width: '24px', height: '24px', accentColor: 'var(--accent)', cursor: 'pointer' }}
             />
             <span style={{ fontSize: '14px', fontWeight: '800', color: 'var(--text-primary)', lineHeight: '1.4' }}>
-              I strictly agree to follow all Rules & Guidelines for the HB+ {totalDays}-Day Challenge.
+              I strictly agree to follow all Rules & Guidelines for the HB+ {totalDays ? `${totalDays}-Day ` : ''}Challenge.
             </span>
           </label>
           <button
@@ -871,25 +878,34 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
 // --- Pages ---
 // --- Pages ---
 
-const WaitingScreen = ({ profile, batchNotStarted = false, totalDays = DEFAULT_TOTAL_DAYS }) => {
+const WaitingScreen = ({ profile, batchNotStarted = false, totalDays = null, onLogout }) => {
   return (
     <div className="grid-bg" style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px', textAlign: 'center' }}>
       {/* Top Header Mockup */}
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: '20px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, padding: '20px clamp(16px, 4vw, 32px)', display: 'flex', flexWrap: 'wrap', gap: '12px', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ width: '32px', height: '32px', background: '#333', borderRadius: '8px', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '900', fontSize: '14px' }}>{totalDays}</div>
-          <span style={{ fontWeight: '800', color: '#53372b', fontSize: '18px' }}>{totalDays} Days</span>
+          <div style={{ width: '32px', height: '32px', background: '#333', borderRadius: '8px', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '900', fontSize: '14px' }}>{totalDays || 'HB'}</div>
+          <span style={{ fontWeight: '800', color: '#53372b', fontSize: '18px' }}>{totalDays ? `${totalDays} Days` : 'HB+'}</span>
           <div style={{ background: 'white', padding: '4px 12px', borderRadius: '20px', border: '1px solid rgba(0,0,0,0.05)', fontSize: '10px', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <div style={{ width: '6px', height: '6px', background: '#6f8e7c', borderRadius: '50%' }} /> System online
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           <div style={{ background: 'white', padding: '4px 16px', borderRadius: '20px', border: '1px solid rgba(0,0,0,0.05)', fontSize: '10px', fontWeight: 'bold', color: 'rgba(0,0,0,0.4)' }}>
-            v2.4 ΓÇó Wait queue
+            v2.4 • Wait queue
           </div>
           <div style={{ width: '32px', height: '32px', background: 'var(--accent)', borderRadius: '50%', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '12px' }}>
             {profile?.name?.[0] || 'A'}
           </div>
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', background: 'white', color: 'var(--accent)', padding: '8px 16px', borderRadius: '20px', border: '1px solid rgba(159, 64, 34, 0.2)', fontSize: '12px', fontWeight: 'bold', fontFamily: 'inherit', cursor: 'pointer' }}
+            >
+              <LogOut size={14} /> Sign Out
+            </button>
+          )}
         </div>
       </div>
 
@@ -897,17 +913,17 @@ const WaitingScreen = ({ profile, batchNotStarted = false, totalDays = DEFAULT_T
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} style={{ maxWidth: '800px', width: '100%' }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'rgba(159, 64, 34, 0.05)', padding: '6px 16px', borderRadius: '30px', border: '1px solid rgba(159, 64, 34, 0.1)', marginBottom: '32px' }}>
           <div style={{ width: '4px', height: '4px', background: 'var(--accent)', borderRadius: '50%' }} />
-          <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--accent)' }}>Hold tight, {profile?.name?.split(' ')[0]} ΓÇó {batchNotStarted ? "You're all set" : "You're in the queue"}</span>
+          <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--accent)' }}>Hold tight{profile?.name ? `, ${profile.name.split(' ')[0]}` : ''}! {batchNotStarted ? "You're all set." : "You're in the queue."}</span>
         </div>
 
         <h1 style={{ fontSize: '72px', color: '#53372b', lineHeight: '1', marginBottom: '24px', maxWidth: '600px', margin: '0 auto 24px' }}>
-          Welcome to your <span style={{ color: 'var(--accent)' }}>{totalDays} Days</span> <span style={{ fontStyle: 'italic', opacity: 0.8 }}>Transformation</span> <span style={{ fontWeight: '400' }}>Journey</span>
+          Welcome to your {totalDays && <><span style={{ color: 'var(--accent)' }}>{totalDays} Days</span>{' '}</>}<span style={{ fontStyle: 'italic', opacity: 0.8 }}>Transformation</span> <span style={{ fontWeight: '400' }}>Journey</span>
         </h1>
 
         <p style={{ fontSize: '18px', color: 'rgba(83, 55, 43, 0.6)', maxWidth: '580px', margin: '0 auto', lineHeight: '1.6', fontWeight: '500' }}>
           {batchNotStarted
-            ? `You've joined your group! Your coach hasn't kicked off the ${totalDays}-day challenge yet ΓÇö check back here once it begins.`
-            : "Our team is assigning you to the perfect batch based on your goals, schedule, and training experience. This usually takes a few minutes ΓÇö make yourself comfortable."}
+            ? `You've joined your group! Your coach hasn't kicked off the ${totalDays ? `${totalDays}-day ` : ''}challenge yet. Please check back here once it begins.`
+            : "Our team is assigning you to the perfect batch based on your goals, schedule, and training experience. This usually takes a few minutes, so please make yourself comfortable."}
         </p>
 
         {/* Loading Indicator */}
@@ -3477,7 +3493,9 @@ export default function App() {
   const [allBatches, setAllBatches] = useState([]);
   const [pendingUser, setPendingUser] = useState(null); // For registration
   const [urlBatchId, setUrlBatchId] = useState(null); // Batch ID from URL
-  const totalDays = getBatchTotalDays(allBatches.find(b => (b.rowKey || b.RowKey) === profile?.batch_id));
+  const myBatchConfig = allBatches.find(b => (b.rowKey || b.RowKey) === profile?.batch_id);
+  const totalDays = getBatchTotalDays(myBatchConfig);
+  const assignedDays = profile?.batch_id ? getAssignedDays(myBatchConfig) : null;
   const alertTimerRef = useRef(null);
   const uploadInProgressRef = useRef(false);
 
@@ -4415,7 +4433,7 @@ export default function App() {
       
       <AnimatePresence>
         {showRulesGatekeeper && (
-          <RulesGatekeeper totalDays={totalDays} onAccept={() => {
+          <RulesGatekeeper totalDays={assignedDays} onAccept={() => {
             if (session?.user?.id) {
               localStorage.setItem(`rules_accepted_${session.user.id}`, 'true');
             }
@@ -4637,9 +4655,9 @@ export default function App() {
 
         <AnimatePresence mode="wait">
           {!profile?.batch_id ? (
-            <WaitingScreen profile={profile} />
+            <WaitingScreen profile={profile} onLogout={handleLogout} />
           ) : page === 'home' && allBatches.find(b => b.rowKey === profile?.batch_id || b.RowKey === profile?.batch_id)?.is_started !== true ? (
-            <WaitingScreen profile={profile} batchNotStarted totalDays={totalDays} />
+            <WaitingScreen profile={profile} batchNotStarted totalDays={assignedDays} onLogout={handleLogout} />
           ) : page === 'home' && (
             <HomePage
               tasks={tasks}
