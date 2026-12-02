@@ -408,6 +408,8 @@ const RulesGatekeeper = ({ onAccept, totalDays = null }) => {
   );
 };
 
+const isMobileDevice = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
 const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, scheduledTime }) => {
   const [localFile, setLocalFile] = useState(null);
   const [localPreview, setLocalPreview] = useState(null);
@@ -417,6 +419,10 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
   const [showCamera, setShowCamera] = useState(false);
   const [cameraStream, setCameraStream] = useState(null);
   const [facingMode, setFacingMode] = useState('environment');
+  // Set when the in-page camera could not start on a phone (permission blocked, or an
+  // in-app browser without camera support). "Take Photo" then opens the camera app instead.
+  const [cameraBlocked, setCameraBlocked] = useState(false);
+  const cameraStreamRef = useRef(null);
   const fileInputRef = useRef(null);
   const nativeCameraRef = useRef(null);
   const videoRef = useRef(null);
@@ -450,13 +456,21 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
     setConsentToFeed(false);
   };
 
-  const startCamera = async (mode = facingMode) => {
+  // Phones use the in-page camera too. Opening the phone's camera app sends Chrome to the
+  // background, and on low-memory Android phones the OS then kills the tab, so the photo
+  // is lost ("Unable to complete previous operation due to low memory").
+  const startCamera = async (mode = facingMode, { fallbackToApp = false } = {}) => {
     // Stop any existing stream first
     if (cameraStream) {
       cameraStream.getTracks().forEach(t => t.stop());
     }
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (fallbackToApp) {
+        setCameraBlocked(true);
+        nativeCameraRef.current?.click();
+        return;
+      }
       alert('Your browser does not support camera access or is not using a secure (HTTPS) connection.');
       return;
     }
@@ -481,6 +495,12 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
         setShowCamera(true);
       } catch (e2) {
         console.error('Second camera attempt failed:', e2);
+        if (fallbackToApp) {
+          // The user's tap has been used up by the permission prompt, so a programmatic
+          // click on the file input would be ignored. Let the next tap open the camera app.
+          setCameraBlocked(true);
+          return;
+        }
         alert('Camera access denied. Please ensure you have granted permission in your browser settings.');
       }
     }
@@ -489,8 +509,12 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
   const switchCamera = () => {
     const newMode = facingMode === 'user' ? 'environment' : 'user';
     setFacingMode(newMode);
-    startCamera(newMode);
+    startCamera(newMode, { fallbackToApp: isMobileDevice() });
   };
+
+  // Always release the camera if the card goes away while the camera is open.
+  useEffect(() => { cameraStreamRef.current = cameraStream; }, [cameraStream]);
+  useEffect(() => () => cameraStreamRef.current?.getTracks().forEach(t => t.stop()), []);
 
   useEffect(() => {
     if (showCamera && videoRef.current && cameraStream) {
@@ -656,21 +680,20 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
                       className="status-badge btn-spring"
                       style={{ ...statusBadgeStyle, width: '100%', backgroundColor: '#53372b', color: 'white', border: 'none', cursor: 'pointer' }}
                       onClick={() => {
-                        console.log('Take Photo clicked. Detecting device...');
-                        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-                        console.log('Is Mobile?', isMobile);
-                        
-                        if (isMobile) {
-                          console.log('Triggering native camera input');
+                        if (isMobileDevice() && cameraBlocked) {
                           nativeCameraRef.current?.click();
                         } else {
-                          console.log('Starting in-browser camera');
-                          startCamera();
+                          startCamera(facingMode, { fallbackToApp: isMobileDevice() });
                         }
                       }}
                     >
-                      <Camera size={18} style={{ marginRight: '8px' }} /> Take Photo
+                      <Camera size={18} style={{ marginRight: '8px' }} /> {cameraBlocked ? 'Open Camera App' : 'Take Photo'}
                     </button>
+                  )}
+                  {cameraBlocked && (task.proof_mode === 'capture' || task.proof_mode === 'both' || !task.proof_mode) && (
+                    <p style={{ margin: 0, fontSize: '11px', lineHeight: '1.5', color: 'var(--text-secondary)', textAlign: 'center' }}>
+                      The camera couldn't open inside the page. Tap again to use your camera app, or allow camera access for this site in your browser settings.
+                    </p>
                   )}
                   {(task.proof_mode === 'upload' || task.proof_mode === 'both' || !task.proof_mode) && (
                     <button
