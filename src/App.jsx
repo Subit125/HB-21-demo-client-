@@ -1535,7 +1535,11 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
         const batchStart = batchConfig?.start_date ? new Date(batchConfig.start_date) : new Date();
 
         const up = {};
-        const get = (id) => up[id] || (up[id] = { daily: 0, weekly: 0, overall: 0 });
+        // *At = time of the latest entry counted in that timeframe (upload time for a
+        // submission, grant time for an award). Used only to break ties: whoever reached
+        // an equal total first ranks higher, as on the home screen and in the admin.
+        const get = (id) => up[id] || (up[id] = { daily: 0, weekly: 0, overall: 0, dailyAt: null, weeklyAt: null, overallAt: null });
+        const later = (prev, t) => (Number.isNaN(t) ? prev : prev === null || t > prev ? t : prev);
 
         // Filter submissions to only those from this batch
         const batchSubs = allSubs.filter(s => {
@@ -1577,9 +1581,11 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
           }
 
           if (p > 0 && uid) {
-            get(uid).overall += p;
-            if (tDay === lbDay) get(uid).daily += p;
-            if (tWk === lbWeek) get(uid).weekly += p;
+            const u = get(uid);
+            const at = new Date(s.created_at || s.Timestamp).getTime();
+            u.overall += p; u.overallAt = later(u.overallAt, at);
+            if (tDay === lbDay) { u.daily += p; u.dailyAt = later(u.dailyAt, at); }
+            if (tWk === lbWeek) { u.weekly += p; u.weeklyAt = later(u.weeklyAt, at); }
           }
         });
 
@@ -1596,9 +1602,11 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
           const p = Number(a.points || a.Points) || 0;
 
           if (uid) {
-            get(uid).overall += p;
-            if (aDay === lbDay) get(uid).daily += p;
-            if (aWk === lbWeek) get(uid).weekly += p;
+            const u = get(uid);
+            const at = awardDate.getTime();
+            u.overall += p; u.overallAt = later(u.overallAt, at);
+            if (aDay === lbDay) { u.daily += p; u.dailyAt = later(u.dailyAt, at); }
+            if (aWk === lbWeek) { u.weekly += p; u.weeklyAt = later(u.weeklyAt, at); }
           }
         });
 
@@ -1619,7 +1627,10 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
       const getPoints = (user) => {
         const uid = user.id || user.rowKey || user.RowKey;
         if (!pointsData || !uid) return timeframe === 'Overall' ? (Number(user.points || user.Points) || 0) : 0;
-        if (timeframe === 'Overall') return pointsData[uid]?.overall || Number(user.points || user.Points) || 0;
+        // Once this batch's points are worked out, use only them. Falling back to the
+        // profile's stored `points` for members at 0 showed stale totals (e.g. from a
+        // previous batch) and disagreed with the home screen and the admin ranking.
+        if (timeframe === 'Overall') return liveOverall.length > 0 ? (pointsData[uid]?.overall || 0) : (Number(user.points || user.Points) || 0);
         if (timeframe === 'Daily') return pointsData[uid]?.daily || 0;
         return pointsData[uid]?.weekly || 0;
       };
@@ -1641,10 +1652,21 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
               ...u, 
               id: uid, 
               points: getPoints({ ...u, id: uid }), 
-              type: 'user' 
+              type: 'user',
+              reachedAt: liveOverall.length > 0
+                ? (pointsData[uid]?.[timeframe === 'Overall' ? 'overallAt' : timeframe === 'Daily' ? 'dailyAt' : 'weeklyAt'] ?? null)
+                : (u.lastContributionAt ?? null)
             };
           })
-          .sort((a, b) => b.points - a.points);
+          // Equal points: whoever reached the total first ranks higher (same rule as the
+          // home screen and the admin Rankings tab). Nothing counted goes below.
+          .sort((a, b) => {
+            if (b.points !== a.points) return b.points - a.points;
+            if (a.reachedAt === null && b.reachedAt === null) return 0;
+            if (a.reachedAt === null) return 1;
+            if (b.reachedAt === null) return -1;
+            return a.reachedAt - b.reachedAt;
+          });
       }
     } catch (e) {
       console.error('displayData error:', e);
