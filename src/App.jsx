@@ -951,7 +951,7 @@ const TaskCard = ({ task, onAction, isLocked, isHistory, minimal = false, schedu
 // --- Pages ---
 // --- Pages ---
 
-const WaitingScreen = ({ profile, batchNotStarted = false, totalDays = null, onLogout }) => {
+const WaitingScreen = ({ profile, batchNotStarted = false, batchEnded = false, totalDays = null, onLogout }) => {
   return (
     <div className="grid-bg" style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px', textAlign: 'center' }}>
       {/* Top Header Mockup */}
@@ -994,7 +994,9 @@ const WaitingScreen = ({ profile, batchNotStarted = false, totalDays = null, onL
         </h1>
 
         <p style={{ fontSize: '18px', color: 'rgba(83, 55, 43, 0.6)', maxWidth: '580px', margin: '0 auto', lineHeight: '1.6', fontWeight: '500' }}>
-          {batchNotStarted
+          {batchEnded
+            ? "Your previous batch has ended. Our team will assign your next batch soon. Please check back here."
+            : batchNotStarted
             ? `You've joined your group! Your coach hasn't kicked off the ${totalDays ? `${totalDays}-day ` : ''}challenge yet. Please check back here once it begins.`
             : "Our team is assigning you to the perfect batch based on your goals, schedule, and training experience. This usually takes a few minutes, so please make yourself comfortable."}
         </p>
@@ -3590,6 +3592,9 @@ export default function App() {
   const myBatchConfig = allBatches.find(b => (b.rowKey || b.RowKey) === profile?.batch_id);
   const totalDays = getBatchTotalDays(myBatchConfig);
   const assignedDays = profile?.batch_id ? getAssignedDays(myBatchConfig) : null;
+  // The admin disabled this member's batch: show the waiting screen everywhere until
+  // they are moved to another batch (or the batch is activated again).
+  const batchEnded = !!profile?.batch_id && myBatchConfig?.is_active === false;
   const alertTimerRef = useRef(null);
   const uploadInProgressRef = useRef(false);
 
@@ -3876,14 +3881,8 @@ export default function App() {
       // Calculate Day based on their Batch
       if (resolvedProfile.batch_id) {
         const myBatch = batches.find(b => b.rowKey === resolvedProfile.batch_id || b.RowKey === resolvedProfile.batch_id);
-        if (myBatch && myBatch.is_active === false) {
-          localStorage.removeItem('hb_session');
-          setSession(null);
-          setProfile(null);
-          if (user.email) signOutGoogle(user.email);
-          setAuthError('PROTOCOL CONCLUDED: This challenge cycle is now INACTIVE. Contact support for details.');
-          return;
-        }
+        // A disabled batch no longer blocks sign-in: the member signs in and sees the
+        // waiting screen (batchEnded below) until an admin assigns them another batch.
 
         // URL Enforcement check on login
         const currentPath = window.location.pathname.split('/').filter(Boolean)[0];
@@ -4742,6 +4741,8 @@ export default function App() {
         <AnimatePresence mode="wait">
           {!profile?.batch_id ? (
             <WaitingScreen profile={profile} onLogout={handleLogout} />
+          ) : batchEnded ? (
+            <WaitingScreen profile={profile} batchEnded onLogout={handleLogout} />
           ) : page === 'home' && allBatches.find(b => b.rowKey === profile?.batch_id || b.RowKey === profile?.batch_id)?.is_started !== true ? (
             <WaitingScreen profile={profile} batchNotStarted totalDays={assignedDays} onLogout={handleLogout} />
           ) : page === 'home' && (
@@ -4758,9 +4759,9 @@ export default function App() {
               feedPosts={feedPosts}
             />
           )}
-          {profile?.batch_id && page === 'board' && <BoardPage key="board" leaderboard={leaderboard} profile={profile} currentDay={currentDay} totalDays={totalDays} />}
-          {profile?.batch_id && page === 'log' && <PointsLogPage key="log" profile={profile} />}
-          {profile?.batch_id && page === 'habit-tracker' && (
+          {profile?.batch_id && !batchEnded && page === 'board' && <BoardPage key="board" leaderboard={leaderboard} profile={profile} currentDay={currentDay} totalDays={totalDays} />}
+          {profile?.batch_id && !batchEnded && page === 'log' && <PointsLogPage key="log" profile={profile} />}
+          {profile?.batch_id && !batchEnded && page === 'habit-tracker' && (
             <HabitTrackerPage 
               key="habit-tracker" 
               profile={profile} 
@@ -4771,10 +4772,10 @@ export default function App() {
               allSubmissions={userSubmissions}
             />
           )}
-          {profile?.batch_id && page === 'team' && <TeamPage key="team" profile={profile} leaderboard={leaderboard} clan={clan} />}
-          {profile?.batch_id && page === 'feed' && <FeedPage key="feed" profile={profile} />}
-          {profile?.batch_id && page === 'captain-dashboard' && <CaptainDashboard key="captain" profile={profile} leaderboard={leaderboard} />}
-          {profile?.batch_id && page === 'profile' && <ProfilePage key="profile" profile={profile} onUpdate={handleUpdateProfile} onLogout={handleLogout} onNavigate={setPage} />}
+          {profile?.batch_id && !batchEnded && page === 'team' && <TeamPage key="team" profile={profile} leaderboard={leaderboard} clan={clan} />}
+          {profile?.batch_id && !batchEnded && page === 'feed' && <FeedPage key="feed" profile={profile} />}
+          {profile?.batch_id && !batchEnded && page === 'captain-dashboard' && <CaptainDashboard key="captain" profile={profile} leaderboard={leaderboard} />}
+          {profile?.batch_id && !batchEnded && page === 'profile' && <ProfilePage key="profile" profile={profile} onUpdate={handleUpdateProfile} onLogout={handleLogout} onNavigate={setPage} />}
         </AnimatePresence>
 
         {/* About Us Side Drawer (Mobile) */}
