@@ -298,6 +298,45 @@ const awardBelongsToBatch = (award, batchId, batchStart) => {
   return !isNaN(created.getTime()) && created.getTime() >= startOfDay.getTime();
 };
 
+// Ranking rule — identical to admin dashboard/src/lib/ranking.ts. Each step is used only
+// when everything before it is equal:
+//   1. more points
+//   2. earlier AVERAGE upload time of the point-earning uploads (tasks and cards)
+//   3. earlier LAST upload   4. earlier FIRST upload
+//   5. still equal: the same rank number (#4, #4, then #6)
+// Upload time = when the member uploaded, never when it was approved. Manual awards add
+// points but have no upload time. Points with no uploads go below uploads in a tie.
+const newUploadStats = () => ({ sum: 0, count: 0, first: null, last: null });
+const addUpload = (st, dateStr) => {
+  const t = new Date(dateStr).getTime();
+  if (Number.isNaN(t)) return;
+  st.sum += t; st.count++;
+  if (st.first === null || t < st.first) st.first = t;
+  if (st.last === null || t > st.last) st.last = t;
+};
+const uploadTimes = (st) => ({
+  avgAt: st && st.count ? st.sum / st.count : null,
+  lastAt: st ? st.last : null,
+  firstAt: st ? st.first : null,
+});
+const compareRank = (a, b) => {
+  if (b.points !== a.points) return b.points - a.points;
+  for (const k of ['avgAt', 'lastAt', 'firstAt']) {
+    const x = a[k] ?? null, y = b[k] ?? null;
+    if (x === y) continue;
+    if (x === null) return 1;
+    if (y === null) return -1;
+    return x - y;
+  }
+  return 0;
+};
+// Sorts in place and stamps a `rank` on each item, shared when compareRank says equal.
+const sortAndRank = (items) => {
+  items.sort(compareRank);
+  items.forEach((it, i) => { it.rank = i > 0 && compareRank(items[i - 1], it) === 0 ? items[i - 1].rank : i + 1; });
+  return items;
+};
+
 const RulesContent = () => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
     {/* Submission Deadlines */}
@@ -1535,11 +1574,9 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
         const batchStart = batchConfig?.start_date ? new Date(batchConfig.start_date) : new Date();
 
         const up = {};
-        // *At = time of the latest entry counted in that timeframe (upload time for a
-        // submission, grant time for an award). Used only to break ties: whoever reached
-        // an equal total first ranks higher, as on the home screen and in the admin.
-        const get = (id) => up[id] || (up[id] = { daily: 0, weekly: 0, overall: 0, dailyAt: null, weeklyAt: null, overallAt: null });
-        const later = (prev, t) => (Number.isNaN(t) ? prev : prev === null || t > prev ? t : prev);
+        // *Up = upload timing of the point-earning uploads counted in that timeframe, used
+        // only for the tie steps of compareRank (same rule as the admin Rankings tab).
+        const get = (id) => up[id] || (up[id] = { daily: 0, weekly: 0, overall: 0, dailyUp: newUploadStats(), weeklyUp: newUploadStats(), overallUp: newUploadStats() });
 
         // Filter submissions to only those from this batch
         const batchSubs = allSubs.filter(s => {
@@ -1582,10 +1619,10 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
 
           if (p > 0 && uid) {
             const u = get(uid);
-            const at = new Date(s.created_at || s.Timestamp).getTime();
-            u.overall += p; u.overallAt = later(u.overallAt, at);
-            if (tDay === lbDay) { u.daily += p; u.dailyAt = later(u.dailyAt, at); }
-            if (tWk === lbWeek) { u.weekly += p; u.weeklyAt = later(u.weeklyAt, at); }
+            const at = s.created_at || s.Timestamp;
+            u.overall += p; addUpload(u.overallUp, at);
+            if (tDay === lbDay) { u.daily += p; addUpload(u.dailyUp, at); }
+            if (tWk === lbWeek) { u.weekly += p; addUpload(u.weeklyUp, at); }
           }
         });
 
@@ -1602,11 +1639,11 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
           const p = Number(a.points || a.Points) || 0;
 
           if (uid) {
+            // Awards add points only; they have no upload time.
             const u = get(uid);
-            const at = awardDate.getTime();
-            u.overall += p; u.overallAt = later(u.overallAt, at);
-            if (aDay === lbDay) { u.daily += p; u.dailyAt = later(u.dailyAt, at); }
-            if (aWk === lbWeek) { u.weekly += p; u.weeklyAt = later(u.weeklyAt, at); }
+            u.overall += p;
+            if (aDay === lbDay) u.daily += p;
+            if (aWk === lbWeek) u.weekly += p;
           }
         });
 
@@ -1645,7 +1682,7 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
           .map(([name, pts]) => ({ name, points: pts, type: 'team' }))
           .sort((a, b) => b.points - a.points);
       } else {
-        return sourceData
+        const rows = sourceData
           .map(u => {
             const uid = u.id || u.rowKey || u.RowKey;
             return { 
@@ -1653,20 +1690,12 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
               id: uid, 
               points: getPoints({ ...u, id: uid }), 
               type: 'user',
-              reachedAt: liveOverall.length > 0
-                ? (pointsData[uid]?.[timeframe === 'Overall' ? 'overallAt' : timeframe === 'Daily' ? 'dailyAt' : 'weeklyAt'] ?? null)
-                : (u.lastContributionAt ?? null)
+              ...(liveOverall.length > 0
+                ? uploadTimes(pointsData[uid]?.[timeframe === 'Overall' ? 'overallUp' : timeframe === 'Daily' ? 'dailyUp' : 'weeklyUp'])
+                : { avgAt: u.avgAt ?? null, lastAt: u.lastAt ?? null, firstAt: u.firstAt ?? null })
             };
-          })
-          // Equal points: whoever reached the total first ranks higher (same rule as the
-          // home screen and the admin Rankings tab). Nothing counted goes below.
-          .sort((a, b) => {
-            if (b.points !== a.points) return b.points - a.points;
-            if (a.reachedAt === null && b.reachedAt === null) return 0;
-            if (a.reachedAt === null) return 1;
-            if (b.reachedAt === null) return -1;
-            return a.reachedAt - b.reachedAt;
           });
+        return sortAndRank(rows);
       }
     } catch (e) {
       console.error('displayData error:', e);
@@ -1847,11 +1876,12 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {displayData.length > 0 ? displayData.map((item, idx) => {
-          const rank = idx + 1;
+          // Members share a rank number only when every tie step is equal (see compareRank).
+          const rank = item.type === 'user' && item.rank ? item.rank : idx + 1;
           const isMe = item.type === 'user' && item.id === profile?.id;
           const key = item.type === 'user' ? item.id : `team-${item.name}`;
           // Top 3 already shown in podium on Individual; show all in Teams tab
-          const isPodiumItem = category === 'Individual' && rank <= 3;
+          const isPodiumItem = category === 'Individual' && idx < 3;
 
           return (
             <TiltCard
@@ -4143,17 +4173,7 @@ export default function App() {
         });
         
         let calculatedPoints = 0;
-        // Tracks when this person's *last* point-contributing submission/award landed —
-        // used only to break ties (see sort below). Whoever reached an equal point total
-        // earlier ranks above someone still catching up to match it.
-        let lastContributionAt = null;
-        const noteContribution = (dateStr) => {
-          const t = new Date(dateStr).getTime();
-          if (!Number.isNaN(t) && (lastContributionAt === null || t > lastContributionAt)) {
-            lastContributionAt = t;
-          }
-        };
-
+        const uploads = newUploadStats(); // timing for the tie steps (see compareRank)
         userSubs.forEach(s => {
           const sTaskId = s.task_id || s.Task_id || s.TaskId;
           const sFlashId = s.flashcard_id || s.Flashcard_id || s.FlashcardId;
@@ -4164,33 +4184,24 @@ export default function App() {
             // made while assigned to a different (or no) batch shouldn't inflate this total.
             if (t && (t.batch_id || t.BatchId) === p.batch_id) {
               calculatedPoints += Number(t?.points || t?.Points || 0);
-              noteContribution(s.created_at || s.Timestamp);
+              if (Number(t?.points || t?.Points || 0) > 0) addUpload(uploads, s.created_at || s.Timestamp);
             }
           } else if (sFlashId) {
             const f = allFlashcards.find(card => (card.rowKey || card.RowKey || card.id) === sFlashId);
             if (f && (f.batch_id || f.BatchId) === p.batch_id) {
               calculatedPoints += Number(f?.points || f?.Points || 0);
-              noteContribution(s.created_at || s.Timestamp);
+              if (Number(f?.points || f?.Points || 0) > 0) addUpload(uploads, s.created_at || s.Timestamp);
             }
           }
         });
         userAwards.forEach(a => {
           calculatedPoints += Number(a.points || a.Points || 0);
-          noteContribution(a.created_at || a.Timestamp);
         });
 
-        return { ...p, points: calculatedPoints, lastContributionAt, id: uid };
+        return { ...p, points: calculatedPoints, ...uploadTimes(uploads), id: uid };
       });
 
-      const sortedLeaderboard = enrichedProfiles.sort((a, b) => {
-        if (b.points !== a.points) return b.points - a.points;
-        // Tie: whoever reached this point total earlier ranks first. No submissions at
-        // all (both null) counts as a tie of ties — leave their relative order as-is.
-        if (a.lastContributionAt === null && b.lastContributionAt === null) return 0;
-        if (a.lastContributionAt === null) return 1;
-        if (b.lastContributionAt === null) return -1;
-        return a.lastContributionAt - b.lastContributionAt;
-      });
+      const sortedLeaderboard = sortAndRank(enrichedProfiles);
       setLeaderboard(sortedLeaderboard);
 
       const myEnrichedProfile = enrichedProfiles.find(u => u.id === session.user.id);
