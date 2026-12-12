@@ -301,6 +301,7 @@ const awardBelongsToBatch = (award, batchId, batchStart) => {
 // Ranking rule — identical to admin dashboard/src/lib/ranking.ts. Each step is used only
 // when everything before it is equal:
 //   1. more points
+//   1b. Overall only: more days finished in that day's top 3 (countTopDays)
 //   2. earlier AVERAGE upload time of the point-earning uploads (tasks and cards)
 //   3. earlier LAST upload   4. earlier FIRST upload
 //   5. still equal: the same rank number (#4, #4, then #6)
@@ -321,6 +322,9 @@ const uploadTimes = (st) => ({
 });
 const compareRank = (a, b) => {
   if (b.points !== a.points) return b.points - a.points;
+  // Overall only: more days finished in that day's top 3 (see countTopDays).
+  const ta = a.topDays ?? null, tb = b.topDays ?? null;
+  if (ta !== null && tb !== null && ta !== tb) return tb - ta;
   for (const k of ['avgAt', 'lastAt', 'firstAt']) {
     const x = a[k] ?? null, y = b[k] ?? null;
     if (x === y) continue;
@@ -335,6 +339,33 @@ const sortAndRank = (items) => {
   items.sort(compareRank);
   items.forEach((it, i) => { it.rank = i > 0 && compareRank(items[i - 1], it) === 0 ? items[i - 1].rank : i + 1; });
   return items;
+};
+
+// Day number of a card or award, counted from the batch start (same formula everywhere).
+const dayFromStart = (dateStr, start) =>
+  Math.max(1, Math.floor((new Date(dateStr).getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+// perDay: { [uid]: { [day]: { points, st } } }. Ranks every day that has points (that day's
+// points, then the upload-time steps for that day) and returns { [uid]: number of days
+// finished #1-#3 }. Only members with points that day can place.
+const addDayPoints = (perDay, uid, day, pts, dateStr) => {
+  if (!Number.isFinite(day)) return;
+  const u = perDay[uid] || (perDay[uid] = {});
+  const d = u[day] || (u[day] = { points: 0, st: newUploadStats() });
+  d.points += pts;
+  if (dateStr) addUpload(d.st, dateStr);
+};
+const countTopDays = (uids, perDay) => {
+  const top = {};
+  uids.forEach(id => { top[id] = 0; });
+  const days = new Set();
+  uids.forEach(id => Object.keys(perDay[id] || {}).forEach(d => days.add(Number(d))));
+  days.forEach(d => {
+    const rows = uids
+      .map(id => ({ id, points: perDay[id]?.[d]?.points || 0, ...uploadTimes(perDay[id]?.[d]?.st) }))
+      .filter(x => x.points > 0);
+    sortAndRank(rows).forEach(x => { if (x.rank <= 3) top[x.id]++; });
+  });
+  return top;
 };
 
 const RulesContent = () => (
@@ -1584,6 +1615,8 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
           return batchUserIds.includes(uid) && (s.status === 'approved' || s.Status === 'approved');
         });
 
+        const perDay = {}; // every day's points and upload times, for top-3 days (Overall)
+
         // 1. Process Submissions
         batchSubs.forEach(s => {
           let p = 0;
@@ -1621,6 +1654,7 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
             const u = get(uid);
             const at = s.created_at || s.Timestamp;
             u.overall += p; addUpload(u.overallUp, at);
+            addDayPoints(perDay, uid, tDay, p, at);
             if (tDay === lbDay) { u.daily += p; addUpload(u.dailyUp, at); }
             if (tWk === lbWeek) { u.weekly += p; addUpload(u.weeklyUp, at); }
           }
@@ -1642,11 +1676,14 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
             // Awards add points only; they have no upload time.
             const u = get(uid);
             u.overall += p;
+            addDayPoints(perDay, uid, aDay, p, null);
             if (aDay === lbDay) u.daily += p;
             if (aWk === lbWeek) u.weekly += p;
           }
         });
 
+        const topDays = countTopDays(batchUserIds, perDay);
+        batchUserIds.forEach(id => { get(id).topDays = topDays[id] || 0; });
         setPointsData(up);
       } catch (err) {
         console.error('Leaderboard Fetch Error:', err);
@@ -1690,6 +1727,8 @@ const BoardPage = ({ leaderboard = [], profile, currentDay, totalDays = DEFAULT_
               id: uid, 
               points: getPoints({ ...u, id: uid }), 
               type: 'user',
+              topDays: timeframe !== 'Overall' ? null
+                : liveOverall.length > 0 ? (pointsData[uid]?.topDays ?? 0) : (u.topDays ?? 0),
               ...(liveOverall.length > 0
                 ? uploadTimes(pointsData[uid]?.[timeframe === 'Overall' ? 'overallUp' : timeframe === 'Daily' ? 'dailyUp' : 'weeklyUp'])
                 : { avgAt: u.avgAt ?? null, lastAt: u.lastAt ?? null, firstAt: u.firstAt ?? null })
@@ -4154,6 +4193,8 @@ export default function App() {
       const [allAwards] = await Promise.all([getAllEntities(TABLES.MANUAL_AWARDS)]);
       
       const batchProfiles = allProfiles.filter(p => p.batch_id === profile.batch_id);
+      const perDay = {}; // for top-3 days (Overall ranking)
+      const dayBase = batchStart.getTime() ? batchStart : new Date();
       const enrichedProfiles = batchProfiles.map(p => {
         const uid = p.rowKey || p.RowKey;
         
@@ -4184,23 +4225,32 @@ export default function App() {
             // made while assigned to a different (or no) batch shouldn't inflate this total.
             if (t && (t.batch_id || t.BatchId) === p.batch_id) {
               calculatedPoints += Number(t?.points || t?.Points || 0);
-              if (Number(t?.points || t?.Points || 0) > 0) addUpload(uploads, s.created_at || s.Timestamp);
+              if (Number(t?.points || t?.Points || 0) > 0) {
+                addUpload(uploads, s.created_at || s.Timestamp);
+                addDayPoints(perDay, uid, Number(t.day || t.Day), Number(t.points || t.Points), s.created_at || s.Timestamp);
+              }
             }
           } else if (sFlashId) {
             const f = allFlashcards.find(card => (card.rowKey || card.RowKey || card.id) === sFlashId);
             if (f && (f.batch_id || f.BatchId) === p.batch_id) {
               calculatedPoints += Number(f?.points || f?.Points || 0);
-              if (Number(f?.points || f?.Points || 0) > 0) addUpload(uploads, s.created_at || s.Timestamp);
+              if (Number(f?.points || f?.Points || 0) > 0) {
+                addUpload(uploads, s.created_at || s.Timestamp);
+                addDayPoints(perDay, uid, dayFromStart(s.created_at || s.Timestamp, dayBase), Number(f.points || f.Points), s.created_at || s.Timestamp);
+              }
             }
           }
         });
         userAwards.forEach(a => {
           calculatedPoints += Number(a.points || a.Points || 0);
+          addDayPoints(perDay, uid, dayFromStart(a.created_at || a.Timestamp, dayBase), Number(a.points || a.Points || 0), null);
         });
 
         return { ...p, points: calculatedPoints, ...uploadTimes(uploads), id: uid };
       });
 
+      const topDays = countTopDays(enrichedProfiles.map(x => x.id), perDay);
+      enrichedProfiles.forEach(x => { x.topDays = topDays[x.id] || 0; });
       const sortedLeaderboard = sortAndRank(enrichedProfiles);
       setLeaderboard(sortedLeaderboard);
 
